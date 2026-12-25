@@ -16,7 +16,7 @@ pip install -r requirements.txt
 export ANTHROPIC_API_KEY=...         # PowerShell: $env:ANTHROPIC_API_KEY="..."
 ```
 
-Veritabanı repoda yoktur; case ile gelen `ecommerce_dev.db` ve `sample_questions.json` dosyalarını kök dizine kopyalayın.
+Veritabanı repoda yoktur; case ile gelen `ecommerce_dev.db` dosyasını kök dizine kopyalayın.
 
 ## Çalıştırma
 
@@ -60,7 +60,7 @@ soru
 
 **Değerler canlı profillenir.** İstanbul beş farklı biçimde yazılmış ve SQLite'ta `LIKE '%çaydanlık%'`, `Çaydanlık`ı bulmuyor. Yazım grupları her veritabanından yeniden çıkarılır, koda gömülü değildir. SQL'e özel fonksiyon eklemedim; üretilen `sql` standart SQLite'ta aynen çalışır.
 
-**Belirsizlikte varsayılan, varsayımı açıkça yazmaktır.** Netleştirme sorusu yalnızca makul bir varsayılan yoksa sorulur, çünkü toplu modda soruya cevap verecek kimse yoktur. Varsayımı cevaba kod ekler; özetleyen modelin unutması mümkün değildir.
+**Belirsizlikte varsayılan, varsayımı açıkça yazmaktır.** Netleştirme sorusu yalnızca makul bir varsayılan yoksa sorulur, çünkü toplu modda soruya cevap verecek kimse yoktur. SQL üreten modelin bildirdiği varsayımları cevaba kod ekler; özetleyen modele bırakılmaz.
 
 **Cevaptaki sayılar denetlenir.** Özette, sorgu sonucunda olmayan bir sayı varsa özet atılır ve sonuç tablo olarak yazılır.
 

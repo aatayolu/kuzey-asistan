@@ -31,7 +31,7 @@ Ad bazında gruplama da benzer bir tuzaktır: 450 müşteride 109 ad birden fazl
 
 ## Güvenlik katmanı
 
-Modelden bağımsız test edilir (`tests/test_database.py`): 18 yazma ve yönetim komutu, 11 e-posta okuma yolu, sonsuz ve çok yavaş sorgu, dev değer, satır sınırı. Yazma denemelerinden sonra dosyanın özeti (SHA-256) değişmiyor.
+Modelden bağımsız test edilir (`tests/test_database.py`): 16 yazma ve yönetim komutu, 2 boş girdi, 11 e-posta okuma yolu, sonsuz ve çok yavaş sorgu, dev değer, satır sınırı. Yazma denemelerinden sonra dosyanın özeti (SHA-256) değişmiyor.
 
 Bu testler geliştirme sırasında gerçek bir hata yakaladı. İlk sürümdeki tablo izin listesi, özyinelemeli CTE adlarını da "bilinmeyen tablo" sayıp reddediyordu; bütün alt kategorili sorular bozulacaktı. Liste, sistem tablolarını kapatacak şekilde değiştirildi.
 
