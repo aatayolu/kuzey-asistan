@@ -1,0 +1,15 @@
+# Tasarım notu: 200 tablolu Oracle ortamına geçiş
+
+**Özet:** Akış aynı kalır, sorumluluklar yer değiştirir. Güvenlik uygulamadan veritabanına, iş kuralları prompt'tan anlamsal katmana taşınır. En büyük risk hatalı sorgu değil, *inandırıcı ama yanlış* cevaptır.
+
+**Güvenlik.** SQLite authorizer'ın Oracle'da karşılığı yoktur. Yerine yalnızca `CREATE SESSION` ve seçili görünümlerde `READ` yetkisi olan ayrı bir hesap kullanırım (`SELECT` yetkisi `FOR UPDATE` ile satır kilitlemeye izin verir, `READ` vermez). `PUBLIC`'e açık paketlerin (`UTL_HTTP`, `DBMS_*`) yetkileri de gözden geçirilir; bir SELECT içinden fonksiyon çağrılabilir. Süre ve CPU sınırını Resource Manager koyar. Sorgular canlı sistemde değil, Active Data Guard kopyasında çalışır. Her soru, SQL ve kullanıcı denetim kaydına yazılır.
+
+**Kişisel veri ve yetkilendirme.** Tek bir servis hesabı herkesin her şeyi görmesi demektir. Kullanıcı kimliğini oturuma taşırım (proxy authentication); satır kısıtını VPD, sütun maskesini Data Redaction uygular. Data Redaction tek başına yetmez: kullanıcı maskeli sütunu `WHERE` ile tahmin edebilir. Bu yüzden hassas sütunlar görünümlere hiç konmaz. Küçük gruplarda (ör. 5 kişiden az) toplu sonuç da kişiyi ele verebilir, bastırılır. Sorgu sonucu özet için modele gittiğinden asıl soru verinin nereye aktığıdır. KVKK ve bankacılık düzenlemeleri açısından modelin kurum içinde ya da onaylı bölgede çalışması hukuk ve bilgi güvenliğiyle netleşmeden canlıya çıkmam. Ara çözüm: modele yalnızca şema gider, sonuç şablonla gösterilir. Bedeli, daha az akıcı cevaptır.
+
+**Şema boyutu.** 200 tablonun tamamını prompt'a koymak pahalıdır ve benzer adlı tablolar modeli yanıltır. İki aşama kurarım: önce tablo açıklamaları ve örnek sorular üzerinden arama ile 5–10 tablo seçilir, yabancı anahtar komşuları eklenir, sonra SQL üretilir. Yeni hata türü "doğru tablo getirilmedi" olduğu için bu adımın geri çağırma oranını (recall) ayrıca ölçerim. Asıl yatırım, 200 ham tablo yerine sahipliği belli 20–30 iş görünümü ve ölçü tanımıdır (ciro, net ciro). Bedeli bakım yükü ve daha dar kapsamdır; yanlış ciro rakamından ucuzdur.
+
+**SQL lehçesi.** `LIMIT` yerine `FETCH FIRST`, `strftime` yerine `TRUNC`/`TO_CHAR`, saat için `FROM_TZ ... AT TIME ZONE`. Sessiz farklar daha tehlikelidir: Oracle'da boş metin NULL'dur, `DATE` saat de içerir, Türkçe sıralama ve arama NLS ayarına bağlıdır. Sorgu çalıştırılmadan önce `EXPLAIN PLAN` ile doğrulanır ve maliyeti eşiği aşan sorgu reddedilir. Test seti gerçek Oracle üzerinde yeniden kurulur; SQLite'taki doğruluk oranı buraya taşınmaz.
+
+**Maliyet.** Şema araması ve prompt önbelleği girdi maliyetini düşürür. Sık sorulan sorular, onaylı SQL şablonlarına yönlendirilir; bu hem ucuz hem denetlenebilirdir. Kolay sorular küçük modele gidebilir, ama yalnızca ölçüm doğruluğun korunduğunu gösterirse. Yanlış bir sorgunun Oracle'daki CPU maliyeti, model maliyetini aşabilir.
+
+**Geçiş sırası.** Bir ekip ve 20 görünümle, SQL'i gören analistlerle başlarım. Yanlış cevap oranı kabul edilen eşiğin altına inince SQL bilmeyen kullanıcılara açarım.
