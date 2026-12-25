@@ -7,13 +7,13 @@ Türkçe soruyu SQL'e çevirir, salt okunur biçimde çalıştırır ve sonucu T
 
 ## Kurulum
 
-Python 3.10+ (3.11+ önerilir) ve bir Anthropic API anahtarı gerekir.
+Python 3.10+ (3.11+ önerilir) ve bir Gemini API anahtarı gerekir. Anahtar https://aistudio.google.com/apikey adresinden ücretsiz alınır.
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-export ANTHROPIC_API_KEY=...         # PowerShell: $env:ANTHROPIC_API_KEY="..."
+export GEMINI_API_KEY=...            # PowerShell: $env:GEMINI_API_KEY="..."
 ```
 
 Veritabanı repoda yoktur; case ile gelen `ecommerce_dev.db` dosyasını kök dizine kopyalayın.
@@ -25,9 +25,11 @@ python ask.py --db ecommerce_dev.db --question "Mart ayında kaç sipariş veril
 python ask.py --db ecommerce_dev.db --batch questions.json --out results.json
 ```
 
-İsteğe bağlı: `--show-sql` (tek soruda SQL, süre, maliyet), `--metrics metrics.json` (toplu modda gecikme ve maliyet), `--workers N` (varsayılan 4; hız limitine takılırsanız 1 yapın), `--chat` (sohbet; netleştirme sorusuna cevap verilebilir).
+İsteğe bağlı: `--show-sql` (tek soruda SQL, süre, maliyet), `--metrics metrics.json` (toplu modda gecikme ve maliyet), `--workers N` (varsayılan 4), `--chat` (sohbet; netleştirme sorusuna cevap verilebilir).
 
-**Gizli testte kullanılacak model:** `claude-opus-5-6` (varsayılan, ayar gerekmez). `KUZEY_MODEL` ile değiştirilebilir.
+**Gizli testte kullanılacak model:** `gemini-3.5-flash-lite` (varsayılan, ayar gerekmez). Yoğunluk ya da kota sorununda `gemini-3.1-flash-lite` devreye girer. `KUZEY_MODELS` ile değiştirilebilir.
+
+**Ücretsiz katmanda toplu çalıştırma yavaştır.** Dakikalık istek sınırına takılan sorular beklenip yeniden denenir; bazı sorular bu yüzden 30–60 saniye sürebilir. Soru başına genellikle iki istek yapılır.
 
 Testler API anahtarı istemez: `python -m pytest -q`
 
@@ -66,7 +68,9 @@ soru
 
 **Tam şema gönderilir.** Altı tablo kısa olduğundan tablo seçimi az token kazandırır, ama yanlış seçim cevabı bozar. 200 tabloda bu karar değişir (tasarım notu).
 
-**Model:** SQL doğruluğu en ağır kriter olduğu için güçlü bir model seçtim. Sabit sistem prompt'u önbelleğe alınır. Çerçeve (LangChain vb.) kullanmadım: akış iki çağrı ve bir döngüden ibaret.
+**Model:** Gemini'yi, sizin de ücretsiz anahtarla çalıştırabilmeniz için seçtim. Denediğimde Pro modeli ücretsiz katmanda kapalıydı; büyük Flash modelleri basit bir soruda 16–118 saniye bekletti ya da 503 döndürdü. Flash-Lite 1–2 saniyede cevap verdi. Küçük modelin zayıflığını iş kuralları, değer profili ve örnek SQL'lerle kapatmaya çalıştım. Ücretsiz katmanda Google gönderilen veriyi ürün geliştirmede kullanabilir; buradaki veri hayali olduğu için kabul edilebilir, gerçek müşteri verisinde kabul edilemez.
+
+**Çerçeve (LangChain vb.) yok.** Akış iki çağrı ve bir döngüden ibaret.
 
 ## Case'de açık bırakılan noktalarda varsayımlar
 
