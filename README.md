@@ -29,7 +29,7 @@ python ask.py --db ecommerce_dev.db --batch questions.json --out results.json
 
 **Gizli testte kullanılacak model:** `gemini-3.5-flash-lite` (varsayılan, ayar gerekmez). Yoğunluk ya da kota sorununda `gemini-3.1-flash-lite` devreye girer. `KUZEY_MODELS` ile değiştirilebilir.
 
-**Ücretsiz katmanda toplu çalıştırma yavaştır.** Dakikalık istek sınırına takılan sorular beklenip yeniden denenir; bazı sorular bu yüzden 30–60 saniye sürebilir. Soru başına genellikle iki istek yapılır.
+**Ücretsiz katmanda toplu çalıştırma yavaştır.** Dakikalık istek sınırına takılan sorular beklenip yeniden denenir; bazı sorular bu yüzden 1–2 dakika sürebilir. Soru başına genellikle iki istek yapılır.
 
 Testler API anahtarı istemez: `python -m pytest -q`
 
@@ -39,6 +39,7 @@ Testler API anahtarı istemez: `python -m pytest -q`
 soru
  └─ context.py    canlı şema + değer profili + adı geçen ürün/müşteri + 3 benzer örnek
      └─ LLM       {action: sql | clarify | refuse, sql, assumptions, ...}  (JSON şemalı çıktı)
+         ├─ rules.py      şüpheli kalıp varsa model sorguyu bir kez gözden geçirir
          └─ database.py   salt okunur bağlantı + authorizer + süre/satır/boyut sınırı
              ├─ hata → hata metniyle modele geri (toplam en çok 3 deneme)
              └─ sonuç → LLM özet → sayı denetimi → varsayımlar eklenir → e-posta maskesi
@@ -50,7 +51,10 @@ soru
 | `kuzey/assistant.py` | Akış ve düzeltme döngüsü |
 | `kuzey/context.py` | Veritabanından okunan bağlam |
 | `kuzey/prompts.py` | İş kuralları, varsayılan yorumlar, çıktı şeması |
+| `kuzey/rules.py` | Bilinen iş kuralı hatalarını SQL çalışmadan önce arar |
 | `kuzey/database.py` | Güvenlik katmanı |
+| `kuzey/llm.py` | Gemini istemcisi, yeniden deneme, yedek model |
+| `kuzey/config.py` | Model adları, sınırlar, fiyatlar |
 | `kuzey/text.py` | Türkçe metin, sayı biçimi ve sayı denetimi |
 | `eval/` | Test seti, ikinci veritabanı üreteci, ölçüm |
 
@@ -82,7 +86,8 @@ soru
 
 ## Bilinen eksikler
 
-- Sorgu çalışıp mantıken yanlış sonuç verirse sistem bunu fark etmez. Düzeltme döngüsü yalnızca hata mesajı olan durumlarda devreye girer.
+- Sorgu çalışıp mantıken yanlış sonuç verirse sistem bunu çoğunlukla fark etmez. `rules.py` yalnızca ölçümde görülen ya da öngörülen altı kalıbı yakalar.
+- Ana modelin ücretsiz günlük kotası dolarsa cevaplar yedek modelden gelir; yedek modelin tam set sonucu 47/51'dir.
 - Sayı denetimi sayının sonuçta *bulunduğuna* bakar, doğru etikete bağlandığına bakmaz.
 - E-posta dışındaki kişisel veriler (ad, şehir) kurallar izin verdiği için gösterilir; kullanıcı bazlı yetki yoktur.
 - Prompt'taki örnek SQL'ler 2025 yılını içerir. Başka yılı kapsayan veride model, yılı veri profilinden almak zorundadır.
