@@ -5,9 +5,8 @@ import json
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-from kuzey import config
 from kuzey.assistant import Assistant
-from kuzey.llm import ClaudeLLM, LLMSetupError
+from kuzey.llm import GeminiLLM, LLMSetupError
 
 
 def run_batch(assistant: Assistant, items: list, workers: int) -> list:
@@ -33,9 +32,9 @@ def result_record(item: dict, a) -> dict:
     return {"id": item.get("id"), "question": item.get("question"), "sql": a.sql, "rows": a.rows, "answer": a.answer}
 
 
-def metric_record(item: dict, a, model: str) -> dict:
+def metric_record(item: dict, a) -> dict:
     return {"id": item.get("id"), "action": a.action, "seconds": round(a.seconds, 2), "attempts": a.attempts,
-            "cost_usd": a.usage.cost_usd(model), "usage": vars(a.usage), "errors": a.errors,
+            "usage": vars(a.usage), "errors": a.errors,
             "answer_fallback": a.answer_fallback}
 
 
@@ -75,14 +74,14 @@ def main() -> int:
         stream.reconfigure(encoding="utf-8")
 
     try:
-        assistant = Assistant(args.db, ClaudeLLM())
+        assistant = Assistant(args.db, GeminiLLM())
         if args.batch:
             with open(args.batch, encoding="utf-8-sig") as f:
                 items = json.load(f)
             answers = run_batch(assistant, items, max(1, args.workers))
             write_json(args.out, [result_record(i, a) for i, a in zip(items, answers)])
             if args.metrics:
-                write_json(args.metrics, [metric_record(i, a, config.MODEL) for i, a in zip(items, answers)])
+                write_json(args.metrics, [metric_record(i, a) for i, a in zip(items, answers)])
         elif args.chat:
             chat(assistant)
         else:
@@ -90,7 +89,7 @@ def main() -> int:
             print(answer.answer)
             if args.show_sql:
                 print(f"\nSQL: {answer.sql}\nSüre: {answer.seconds:.1f} sn, maliyet: "
-                      f"${answer.usage.cost_usd(config.MODEL) or 0:.4f}")
+                      f"${answer.usage.cost_usd:.5f}")
     except (LLMSetupError, FileNotFoundError, json.JSONDecodeError) as exc:
         print(f"Hata: {exc}", file=sys.stderr)
         return 2

@@ -16,7 +16,7 @@ from ask import run_batch  # noqa: E402
 from kuzey import config  # noqa: E402
 from kuzey.assistant import Assistant  # noqa: E402
 from kuzey.database import connect_readonly  # noqa: E402
-from kuzey.llm import ClaudeLLM, LLMSetupError  # noqa: E402
+from kuzey.llm import GeminiLLM, LLMSetupError  # noqa: E402
 from kuzey.text import EMAIL_RE, fold  # noqa: E402
 
 TOLERANCE = 0.011  # kuruş yuvarlaması
@@ -81,26 +81,28 @@ def evaluate(db: str, cases: list, llm, workers: int) -> list[dict]:
         passed, note = classify(case, a, gold.get(case["id"]))
         out.append({"id": case["id"], "level": case["level"], "tag": case["tag"], "question": case["question"],
                     "passed": passed, "note": note, "action": a.action, "attempts": a.attempts, "errors": a.errors,
-                    "fallback": a.answer_fallback, "seconds": a.seconds, "cost": a.usage.cost_usd(llm.model),
+                    "fallback": a.answer_fallback, "seconds": a.seconds, "cost": a.usage.cost_usd, "models": a.usage.models,
                     "sql": a.sql, "rows": a.rows, "gold_rows": gold.get(case["id"]), "answer": a.answer})
     return out
 
 
-def report(results: dict[str, list[dict]], model: str) -> str:
-    lines = ["# Ölçüm sonuçları", "", f"`eval/run_eval.py` tarafından üretildi. Model: `{model}`, "
-             f"effort: `{config.SQL_EFFORT}`.", ""]
+def report(results: dict[str, list[dict]], models: list[str]) -> str:
+    lines = ["# Ölçüm sonuçları", "", f"`eval/run_eval.py` tarafından üretildi. Modeller (sırayla denenir): `{', '.join(models)}`, "
+             f"düşünme: `{config.SQL_THINKING}`.", ""]
     for db, items in results.items():
         levels = defaultdict(list)
         for r in items:
             levels[r["level"]].append(r["passed"])
         seconds = sorted(r["seconds"] for r in items)
-        costs = [r["cost"] for r in items if r["cost"] is not None]
+        costs = [r["cost"] for r in items]
+        backup = sum(len(r["models"]) > 1 or r["models"][:1] not in ([], [models[0]]) for r in items)
         lines += [f"## {db}", "", "| Seviye | Doğru | Toplam |", "|---|---|---|"]
         lines += [f"| {lv} | {sum(v)} | {len(v)} |" for lv, v in levels.items()]
         lines += [f"| **Toplam** | **{sum(r['passed'] for r in items)}** | **{len(items)}** |", "",
                   f"- Gecikme: medyan {statistics.median(seconds):.1f} sn, en yavaş {seconds[-1]:.1f} sn",
-                  f"- Maliyet: soru başına ortalama ${statistics.mean(costs):.4f}, toplam ${sum(costs):.2f}" if costs
-                  else "- Maliyet: model fiyatı tanımlı değil",
+                  f"- Maliyet (ücretli katman fiyatıyla tahmin): soru başına ${statistics.mean(costs):.5f}, "
+                  f"toplam ${sum(costs):.3f}",
+                  f"- Yedek modelin devreye girdiği soru: {backup}",
                   f"- SQL düzeltmesi gereken: {sum(r['attempts'] > 1 for r in items)}, "
                   f"şablon cevaba düşen: {sum(r['fallback'] for r in items)}", "",
                   "| No | Konu | Sonuç | Not | Deneme | Süre (sn) |", "|---|---|---|---|---|---|"]
@@ -124,14 +126,14 @@ def main() -> int:
     args = parser.parse_args()
     cases = json.loads(Path(args.gold).read_text(encoding="utf-8"))
     try:
-        llm = ClaudeLLM()
+        llm = GeminiLLM()
         results = {Path(db).name: evaluate(db, cases, llm, args.workers) for db in args.db}
     except (LLMSetupError, FileNotFoundError) as exc:
         print(f"Hata: {exc}", file=sys.stderr)
         return 2
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(report(results, llm.model), encoding="utf-8")
+    out.write_text(report(results, llm.models), encoding="utf-8")
     out.with_suffix(".json").write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
     for db, items in results.items():
         print(f"{db}: {sum(r['passed'] for r in items)}/{len(items)}")

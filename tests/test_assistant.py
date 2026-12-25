@@ -17,12 +17,12 @@ class FakeLLM:
     def __init__(self, *replies):
         self.replies, self.calls = list(replies), []
 
-    def complete(self, system, messages, usage, effort, schema=None):
+    def complete(self, system, messages, usage, thinking, schema=None):
         self.calls.append([dict(m) for m in messages])
         reply = self.replies.pop(0)
         if isinstance(reply, Exception):
             raise reply
-        return reply, reply
+        return reply
 
 
 def ask(db_path, *replies, question="Kaç müşteri var?"):
@@ -42,7 +42,7 @@ def test_happy_path_appends_assumption(db_path):
 def test_error_is_fed_back_and_repaired(db_path):
     a, llm = ask(db_path, plan(sql="SELECT yok FROM customers"), plan(sql=COUNT), "200 müşteri var.")
     assert a.rows == [[200]] and a.attempts == 2
-    assert "no such column: yok" in llm.calls[1][-1]["content"]
+    assert "no such column: yok" in llm.calls[1][-1]["text"]
 
 
 def test_repair_attempts_are_bounded(db_path):

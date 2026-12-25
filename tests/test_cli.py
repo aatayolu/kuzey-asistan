@@ -17,14 +17,16 @@ class FakeAPI(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["content-length"])))
         SEEN.append(body)
-        if "bozuk" in (self.headers.get("authorization") or "") + (self.headers.get("x-api-key") or ""):
-            return self._send(401, {"type": "error", "error": {"type": "authentication_error", "message": "x"}})
-        is_sql = "format" in body["output_config"]
+        if self.headers.get("x-goog-api-key") == "bozuk":
+            return self._send(400, {"error": {"code": 400, "status": "INVALID_ARGUMENT", "message": "API key not valid."}})
+        if self.headers.get("x-goog-api-key") == "kotasiz" and "3.5" in self.path:
+            return self._send(429, {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED",
+                                              "message": "requests per day limit exceeded on Free Tier"}})
+        is_sql = "responseJsonSchema" in body["generationConfig"]
         text = json.dumps({"action": "sql", "sql": "SELECT COUNT(*) FROM orders", "assumptions": [],
                            "refusal_reason": "none", "message": ""}) if is_sql else "1.200 sipariş verildi."
-        self._send(200, {"id": "msg_1", "type": "message", "role": "assistant", "model": body["model"],
-                         "content": [{"type": "text", "text": text}], "stop_reason": "end_turn", "stop_sequence": None,
-                         "usage": {"input_tokens": 10, "output_tokens": 5}})
+        self._send(200, {"candidates": [{"content": {"role": "model", "parts": [{"text": text}]}, "finishReason": "STOP"}],
+                         "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5}})
 
     def _send(self, status, data):
         raw = json.dumps(data).encode()
@@ -39,17 +41,15 @@ class FakeAPI(BaseHTTPRequestHandler):
 
 
 @pytest.fixture(scope="module")
-def cli(tmp_path_factory):
-    home = tmp_path_factory.mktemp("home")  # makinedeki kayıtlı oturum kullanılmasın
+def cli():
     server = ThreadingHTTPServer(("127.0.0.1", 0), FakeAPI)
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     def run(*args, key="test"):
-        env = {k: v for k, v in os.environ.items() if not k.startswith("ANTHROPIC")}
-        env |= {"ANTHROPIC_BASE_URL": f"http://127.0.0.1:{server.server_port}", "HOME": str(home),
-                "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("GEMINI", "GOOGLE", "KUZEY"))}
+        env |= {"GOOGLE_GEMINI_BASE_URL": f"http://127.0.0.1:{server.server_port}", "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}
         if key:
-            env["ANTHROPIC_API_KEY"] = key
+            env["GEMINI_API_KEY"] = key
         return subprocess.run([sys.executable, str(ROOT / "ask.py"), *args], env=env, capture_output=True,
                               text=True, encoding="utf-8", timeout=60)
     yield run
@@ -59,7 +59,12 @@ def cli(tmp_path_factory):
 def test_single_question(cli, db_path):
     p = cli("--db", db_path, "--question", "Kaç sipariş verildi?")
     assert (p.returncode, p.stdout.strip()) == (0, "1.200 sipariş verildi."), p.stderr
-    assert SEEN[-2]["output_config"]["format"]["type"] == "json_schema"
+    assert SEEN[-2]["generationConfig"]["responseJsonSchema"]["required"]
+
+
+def test_exhausted_quota_switches_to_backup_model(cli, db_path):
+    p = cli("--db", db_path, "--question", "Kaç sipariş verildi?", key="kotasiz")
+    assert p.stdout.strip() == "1.200 sipariş verildi.", p.stderr
 
 
 def test_batch_contract(cli, db_path, tmp_path):
@@ -77,6 +82,6 @@ def test_batch_contract(cli, db_path, tmp_path):
 def test_setup_errors_are_clear(cli, db_path):
     for key in ("bozuk", None):
         p = cli("--db", db_path, "--question", "x", key=key)
-        assert p.returncode == 2 and "ANTHROPIC_API_KEY" in p.stderr and "Traceback" not in p.stderr
+        assert p.returncode == 2 and "GEMINI_API_KEY" in p.stderr and "Traceback" not in p.stderr
     p = cli("--db", "yok.db", "--question", "x")
     assert p.returncode == 2 and "bulunamadı" in p.stderr

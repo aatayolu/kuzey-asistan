@@ -51,11 +51,10 @@ class Assistant:
         return result
 
     def _answer(self, question: str, result: Answer) -> None:
-        messages = [{"role": "user", "content": self._user_prompt(question)}]
+        messages = [{"role": "user", "text": self._user_prompt(question)}]
         for attempt in range(1, config.MAX_SQL_ATTEMPTS + 1):
             result.attempts = attempt
-            text, content = self.llm.complete(self.system, messages, result.usage,
-                                              config.SQL_EFFORT, prompts.SQL_SCHEMA)
+            text = self.llm.complete(self.system, messages, result.usage, config.SQL_THINKING, prompts.SQL_SCHEMA)
             try:
                 plan = json.loads(text)
             except json.JSONDecodeError as exc:
@@ -73,8 +72,8 @@ class Assistant:
             except QueryError as exc:
                 result.errors.append(str(exc))
                 messages += [
-                    {"role": "assistant", "content": content},
-                    {"role": "user", "content": f"Sorgu çalışmadı: {exc}\nHatayı gider ve aynı soruya yeniden cevap ver."},
+                    {"role": "model", "text": text},
+                    {"role": "user", "text": f"Sorgu çalışmadı: {exc}\nHatayı gider ve aynı soruya yeniden cevap ver."},
                 ]
                 continue
             result.action, result.sql = "sql", plan["sql"]
@@ -107,9 +106,8 @@ class Assistant:
         prompt = (f"<soru>\n{question}\n</soru>\n<sql>\n{plan['sql']}\n</sql>\n{coverage} {note}\n"
                   f"<sonuc>\n{as_data({'sutunlar': data.columns, 'satirlar': shown})}\n</sonuc>")
         try:
-            text, _ = self.llm.complete(prompts.ANSWER_SYSTEM, [{"role": "user", "content": prompt}],
-                                        result.usage, config.ANSWER_EFFORT)
-            text = text.strip()
+            text = self.llm.complete(prompts.ANSWER_SYSTEM, [{"role": "user", "text": prompt}],
+                                     result.usage, config.ANSWER_THINKING).strip()
             invented = unsupported_numbers(text, data.rows, question, plan["sql"], coverage, note)
             if invented:
                 result.errors.append(f"Özet, sonuçta olmayan sayı içeriyordu: {invented}")

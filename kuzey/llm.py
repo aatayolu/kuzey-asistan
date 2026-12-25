@@ -1,9 +1,17 @@
-"""Claude API istemcisi: tek çağrı, token/maliyet kaydı ve hata çevirisi."""
+"""Gemini API istemcisi: tek çağrı, yeniden deneme, yedek model, token/maliyet kaydı."""
+import os
+import random
+import re
+import time
 from dataclasses import dataclass, field
 
-import anthropic
+import httpx2
+from google import genai
+from google.genai import errors, types
 
 from . import config
+
+RETRYABLE = {429, 500, 502, 503, 504}
 
 
 class LLMError(Exception):
@@ -18,51 +26,81 @@ class LLMSetupError(Exception):
 class Usage:
     calls: int = 0
     input_tokens: int = 0
-    output_tokens: int = 0
+    output_tokens: int = 0      # düşünme tokenları dahil
     cache_read: int = 0
-    cache_write: int = 0
+    models: list = field(default_factory=list)
+    cost_usd: float = 0.0       # ücretli katman fiyatıyla tahmin
 
-    def add(self, usage) -> None:
+    def add(self, model: str, meta) -> None:
+        cached = meta.cached_content_token_count or 0
+        fresh = (meta.prompt_token_count or 0) - cached
+        output = (meta.candidates_token_count or 0) + (meta.thoughts_token_count or 0)
         self.calls += 1
-        self.input_tokens += usage.input_tokens
-        self.output_tokens += usage.output_tokens
-        self.cache_read += usage.cache_read_input_tokens or 0
-        self.cache_write += usage.cache_creation_input_tokens or 0
-
-    def cost_usd(self, model: str) -> float | None:
-        if model not in config.PRICES:
-            return None
-        inp, out, read = config.PRICES[model]
-        return (self.input_tokens * inp + self.cache_write * inp * 1.25
-                + self.cache_read * read + self.output_tokens * out) / 1_000_000
+        self.input_tokens += fresh
+        self.cache_read += cached
+        self.output_tokens += output
+        if model not in self.models:
+            self.models.append(model)
+        inp, out, read = config.PRICES.get(model, (0.0, 0.0, 0.0))
+        self.cost_usd += (fresh * inp + cached * read + output * out) / 1_000_000
 
 
-@dataclass
-class ClaudeLLM:
-    model: str = config.MODEL
-    client: anthropic.Anthropic = field(default_factory=lambda: anthropic.Anthropic(timeout=120, max_retries=4))
+class GeminiLLM:
+    def __init__(self, models: list[str] | None = None, api_key: str | None = None):
+        api_key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+        if not api_key:
+            raise LLMSetupError("GEMINI_API_KEY ortam değişkeni tanımlı değil.")
+        self.models = models or config.MODELS
+        self.exhausted: set[str] = set()  # günlük kotası biten modeller
+        self.client = genai.Client(api_key=api_key,
+                                   http_options=types.HttpOptions(timeout=config.LLM_TIMEOUT_S * 1000))
 
-    def complete(self, system: str, messages: list, usage: Usage, effort: str, schema: dict | None = None):
-        """(metin, assistant içeriği) döndürür. İçerik, düzeltme turunda aynen geri gönderilir."""
-        output_config = {"effort": effort}
-        if schema:
-            output_config["format"] = {"type": "json_schema", "schema": schema}
-        try:
-            response = self.client.messages.create(
-                model=self.model,
-                max_tokens=16000,
-                system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
-                messages=messages,
-                output_config=output_config,
-            )
-        except (anthropic.AuthenticationError, anthropic.PermissionDeniedError, anthropic.NotFoundError) as exc:
-            raise LLMSetupError(f"Claude API erişim hatası ({exc.status_code}). ANTHROPIC_API_KEY ve "
-                                f"KUZEY_MODEL değerlerini kontrol edin.") from exc
-        except anthropic.APIError as exc:
-            raise LLMError(f"Claude API hatası: {type(exc).__name__}") from exc
-        except (TypeError, anthropic.AnthropicError) as exc:  # SDK kimlik bilgisi bulamadı
-            raise LLMSetupError("Claude API kimlik bilgisi bulunamadı. ANTHROPIC_API_KEY tanımlayın.") from exc
-        usage.add(response.usage)
-        if response.stop_reason != "end_turn":
-            raise LLMError(f"Model cevabı tamamlanmadı ({response.stop_reason}).")
-        return "".join(b.text for b in response.content if b.type == "text"), response.content
+    def complete(self, system: str, messages: list[dict], usage: Usage, thinking: str,
+                 schema: dict | None = None) -> str:
+        """messages: [{'role': 'user' | 'model', 'text': ...}]. Modelin metnini döndürür."""
+        contents = [types.Content(role=m["role"], parts=[types.Part(text=m["text"])]) for m in messages]
+        settings = types.GenerateContentConfig(
+            system_instruction=system,
+            thinking_config=types.ThinkingConfig(thinking_level=thinking),
+            response_mime_type="application/json" if schema else None,
+            response_json_schema=schema,
+        )
+        last_error = "günlük kota doldu"
+        for model in self.models:
+            for attempt in range(config.LLM_RETRIES):
+                if model in self.exhausted:
+                    break
+                try:
+                    response = self.client.models.generate_content(model=model, contents=contents, config=settings)
+                except errors.APIError as exc:
+                    last_error = f"{model}: HTTP {exc.code}"
+                    self._raise_if_fatal(exc, model)
+                    if exc.code == 429 and "per day" in str(exc).lower():
+                        self.exhausted.add(model)
+                        break
+                    if attempt + 1 < config.LLM_RETRIES:
+                        time.sleep(_retry_delay(str(exc), attempt))
+                except httpx2.HTTPError as exc:
+                    last_error = f"{model}: {type(exc).__name__}"
+                else:
+                    if response.usage_metadata:
+                        usage.add(model, response.usage_metadata)
+                    reason = response.candidates[0].finish_reason if response.candidates else None
+                    if reason == types.FinishReason.STOP and response.text:
+                        return response.text
+                    raise LLMError(f"Model cevabı tamamlanmadı ({reason}).")
+        raise LLMError(f"Gemini API cevap vermedi ({last_error}).")
+
+    @staticmethod
+    def _raise_if_fatal(exc: errors.APIError, model: str) -> None:
+        if exc.code in (401, 403, 404) or (exc.code == 400 and "api key" in str(exc).lower()):
+            raise LLMSetupError(f"Gemini API erişim hatası ({exc.code}, {model}). GEMINI_API_KEY ve "
+                                "KUZEY_MODELS değerlerini kontrol edin.") from exc
+        if exc.code not in RETRYABLE:
+            raise LLMError(f"Gemini API hatası: {exc.code}") from exc
+
+
+def _retry_delay(message: str, attempt: int) -> float:
+    """API 'retry in 12.3s' dediyse o kadar, demediyse üstel artan bekleme."""
+    hint = re.search(r"retry in ([\d.]+)s", message)
+    return min(float(hint.group(1)) + 1 if hint else 2.0 ** (attempt + 1) + random.random(), 60.0)
