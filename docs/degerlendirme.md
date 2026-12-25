@@ -70,7 +70,7 @@ Tur 1 ve 2'deki 6 başarısızlık ilk dört satırda, tur 3'teki 7 başarısız
 | 5 | Düzeltmenin yan etkisi | H4, T11 (tur 3) | 2 numaralı düzeltme kuralı "her zaman `is_deleted = 0`" diye yazdı. Model bunu ciroya da uyguladı; silinmiş müşterilerin geçmiş siparişleri düştü. | Kural ikiye ayrıldı: müşteri sayarken filtrele, ciroda filtreleme. |
 | 6 | Birleştirme hatası | T12, H8 (tur 3) | Kargo ücreti, sipariş kalemleriyle birleşince satır sayısı kadar tekrarlandı. H8'de `LEFT JOIN` iptal edilen siparişleri toplamda bıraktı. | `kuzey/rules.py` (aşağıda). |
 
-**İş kuralı denetimi.** Tur 3'ten sonra `kuzey/rules.py` eklendi. SQL çalışmadan önce altı bilinen hata kalıbını arar; bulursa modelden sorguyu bir kez gözden geçirmesini ister. Kesin hüküm vermez, bu yüzden yanlış alarmın bedeli fazladan bir model çağrısıdır. Tur 3'te yanlış çıkan beş soru ve ilgili bir soru (T14) bu sürümle yeniden çalıştırıldı: iki veritabanında da 6/6 ([çıktı](olcum/tekrar.md)). 51 soruluk setin tamamı bu sürümle henüz ölçülmedi.
+**İş kuralı denetimi.** Tur 3'ten sonra `kuzey/rules.py` eklendi. SQL çalışmadan önce altı bilinen hata kalıbını arar; bulursa modelden sorguyu bir kez gözden geçirmesini ister. Kesin hüküm vermez, bu yüzden yanlış alarmın bedeli fazladan bir model çağrısıdır. Tur 3'te yanlış çıkan beş soru ve ilgili bir soru (T14) bu sürümle yeniden çalıştırıldı: iki veritabanında da 6/6 ([çıktı](olcum/tekrar.md)). Ana modelin kotası dolduğu için bu cevapların SQL'lerini neredeyse tamamen yedek model yazdı; ana modelle tekrarlanması gerekir. 51 soruluk setin tamamı bu sürümle henüz ölçülmedi.
 
 **Çıkardığım sonuçlar**
 
