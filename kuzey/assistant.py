@@ -7,6 +7,7 @@ from . import config, prompts
 from .context import DatabaseContext, as_data, similar_examples
 from .database import GuardedDatabase, QueryError, QueryResult
 from .llm import LLMError, Usage
+from .rules import rule_warnings
 from .text import format_number, redact_emails, unsupported_numbers
 
 
@@ -22,6 +23,7 @@ class Answer:
     columns: list | None = None
     action: str = "error"           # sql | clarify | refuse | error
     attempts: int = 0
+    rule_warnings: list = field(default_factory=list)
     errors: list = field(default_factory=list)
     answer_fallback: bool = False
     seconds: float = 0.0
@@ -70,6 +72,16 @@ class Assistant:
             if plan["action"] == "refuse":
                 self._refuse(plan, result)
                 return
+            if not result.rule_warnings and attempt < config.MAX_SQL_ATTEMPTS:  # en çok bir kez sorulur
+                result.rule_warnings = rule_warnings(plan["sql"])
+                if result.rule_warnings:
+                    messages += [
+                        {"role": "model", "text": text},
+                        {"role": "user", "text": "Sorguyu çalıştırmadan önce şu noktaları denetle:\n- "
+                         + "\n- ".join(result.rule_warnings)
+                         + "\nHata varsa düzelt; sorgu zaten doğruysa aynısını yeniden gönder."},
+                    ]
+                    continue
             try:
                 data = self.db.run(plan["sql"])
             except QueryError as exc:

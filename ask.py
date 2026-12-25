@@ -33,7 +33,7 @@ def result_record(item: dict, a) -> dict:
 
 
 def metric_record(item: dict, a) -> dict:
-    return {"id": item.get("id"), "action": a.action, "seconds": round(a.seconds, 2), "attempts": a.attempts,
+    return {"id": item.get("id"), "action": a.action, "seconds": round(a.seconds, 2), "attempts": a.attempts, "rule_warnings": a.rule_warnings,
             "usage": vars(a.usage), "errors": a.errors,
             "answer_fallback": a.answer_fallback}
 

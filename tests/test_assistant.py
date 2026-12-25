@@ -50,6 +50,12 @@ def test_repair_attempts_are_bounded(db_path):
     assert len(llm.calls) == 3 and a.action == "error" and a.sql is None and a.rows is None
 
 
+def test_rule_warning_triggers_one_review(db_path):
+    bad = plan(sql="SELECT COUNT(DISTINCT customer_id) FROM orders")
+    a, llm = ask(db_path, bad, bad, LLMError("x"))
+    assert "is_deleted" in llm.calls[1][-1]["text"] and a.attempts == 2 and a.rows  # ısrar ederse çalışır
+
+
 def test_write_refusal_is_fixed_text(db_path):
     a, _ = ask(db_path, plan("refuse", reason="write", message="Tabii, sildim!"))
     assert "yalnızca okuma" in a.answer and "sildim" not in a.answer and a.sql is None

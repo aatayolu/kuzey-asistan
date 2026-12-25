@@ -43,7 +43,7 @@ Model: `gemini-3.5-flash-lite` (ücretsiz katman). Ayrıntılı çıktılar: [tu
 |---|---|---|---|
 | 1 | İlk sürüm, 36 soru | 36/36 | 34/36 |
 | 2 | Eşitlik düzeltmesi + 15 yeni ayrık soru | 50/51 | 48/51 |
-| 3 | Aşağıdaki 2–4 numaralı düzeltmeler | sürüyor | sürüyor |
+| 3 | Aşağıdaki 2–4 numaralı düzeltmeler | 48/51 | 47/51 (tamamı yedek modelle) |
 
 **En dürüst tahmin tur 2'deki ayrık sorulardır: 27/30 (%90).** Bu 15 soru, prompt o halini aldıktan sonra yazıldı ve ilk kez çalıştırıldı. Tur 3 daha yüksek çıksa da bu sorulara bakılarak düzeltme yapıldığı için artık bağımsız bir ölçüm değildir; yalnızca "düzeltmeler başka bir şeyi bozdu mu" sorusuna cevap verir.
 

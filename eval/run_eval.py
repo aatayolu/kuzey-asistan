@@ -90,6 +90,7 @@ def evaluate(db: str, cases: list, llm, workers: int) -> list[dict]:
         passed, note = classify(case, a, gold.get(case["id"]))
         out.append({"id": case["id"], "level": case["level"], "tag": case["tag"], "question": case["question"],
                     "passed": passed, "note": note, "action": a.action, "attempts": a.attempts, "errors": a.errors,
+                    "rule_warnings": a.rule_warnings,
                     "fallback": a.answer_fallback, "seconds": a.seconds, "cost": a.usage.cost_usd, "models": a.usage.models,
                     "sql": a.sql, "rows": a.rows, "gold_rows": gold.get(case["id"]), "answer": a.answer})
     return out
@@ -112,7 +113,8 @@ def report(results: dict[str, list[dict]], models: list[str]) -> str:
                   f"- Maliyet (ücretli katman fiyatıyla tahmin): soru başına ${statistics.mean(costs):.5f}, "
                   f"toplam ${sum(costs):.3f}",
                   f"- Yedek modelin devreye girdiği soru: {backup}",
-                  f"- SQL düzeltmesi gereken: {sum(r['attempts'] > 1 for r in items)}, "
+                  f"- İş kuralı denetimine takılan: {sum(bool(r['rule_warnings']) for r in items)}, "
+                  f"SQL hatası alan: {sum(any('sayı' not in e for e in r['errors']) for r in items)}, "
                   f"şablon cevaba düşen: {sum(r['fallback'] for r in items)}", "",
                   "| No | Konu | Sonuç | Not | Deneme | Süre (sn) |", "|---|---|---|---|---|---|"]
         lines += [f"| {r['id']} | {r['tag']} | {'✓' if r['passed'] else '✗'} | {r['note']} | {r['attempts']} | "

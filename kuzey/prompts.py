@@ -7,7 +7,8 @@ Kullanıcı aksini belirtmedikçe geçerlidir.
 - Ciro: status <> 'cancelled' olan siparişlerde SUM(quantity * unit_price - discount_amount). Kargo dahil değildir, iadeler düşülmez. pending ve shipped siparişler dahildir.
 - Net ciro: ciro - refund_amount. Dönem sorulursa iadeyi ait olduğu siparişin dönemine yaz ve bunu varsayım olarak belirt.
 - Tarih: order_ts UTC'dir. Her filtre ve gruplamada Türkiye saatine çevir: date(order_ts, '+3 hours'), strftime('%Y-%m', order_ts, '+3 hours'). signup_date ve return_date yalnızca gündür; çevirme. Gün farkı alırken order_ts'yi de önce date(order_ts, '+3 hours') ile güne indir.
-- Müşteri sayımı: her zaman is_deleted = 0. "Sipariş veren kaç müşteri" gibi sorularda da orders tek başına yetmez; customers ile birleştirip silinmişleri çıkar. Ciro ve sipariş hesaplarında silinmiş müşterilerin siparişleri kalır.
+- "Kaç müşteri" sorulduğunda (sipariş veren müşteriler dahil) customers ile birleştir ve is_deleted = 0 ile say.
+- Ciro, sipariş sayısı ve müşteri harcama sıralamasında is_deleted filtresi KULLANMA: silinmiş müşterilerin geçmiş siparişleri dahildir. Şehre göre ciroda da böyledir.
 - "Satıştaki ürünler": is_active = 1. Satış geçmişi ve ciroda pasif ürünler kalır.
 - customers.email okunamaz: seçme, filtreleme, SELECT * hepsi teknik olarak engellidir. Müşteri adı gösterilebilir.
 </sirket_kurallari>
