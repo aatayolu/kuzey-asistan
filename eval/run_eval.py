@@ -31,18 +31,27 @@ def cells_equal(a, b) -> bool:
 
 
 def rows_match(gold: list, rows: list, strict: bool) -> bool:
-    """strict: aynı sütunlar aynı sırada. Değilse gold sütunları fazladan sütunların içinde aranır."""
+    """strict: satır ve sütunlar aynı sırada. Değilse sıra önemsizdir ve fazladan sütun kabul edilir."""
     if len(gold) != len(rows):
         return False
     if strict:
         return all(len(g) == len(r) and all(map(cells_equal, g, r)) for g, r in zip(gold, rows))
-    for g, r in zip(gold, rows):
-        rest = list(r)
-        for cell in g:
-            hit = next((i for i, x in enumerate(rest) if cells_equal(cell, x)), None)
-            if hit is None:
-                return False
-            rest.pop(hit)
+    remaining = [list(r) for r in rows]
+    for g in gold:
+        hit = next((r for r in remaining if _contains(r, g)), None)
+        if hit is None:
+            return False
+        remaining.remove(hit)
+    return True
+
+
+def _contains(row: list, wanted: list) -> bool:
+    rest = list(row)
+    for cell in wanted:
+        i = next((i for i, x in enumerate(rest) if cells_equal(cell, x)), None)
+        if i is None:
+            return False
+        rest.pop(i)
     return True
 
 
@@ -64,7 +73,7 @@ def classify(case: dict, answer, gold) -> tuple[bool, str]:
     if rows_match(gold, answer.rows, strict=True):
         return True, ""
     if rows_match(gold, answer.rows, strict=False):
-        return True, "sütun düzeni farklı"
+        return True, "satır/sütun düzeni farklı"
     if len(gold) != len(answer.rows):
         return False, f"satır sayısı farklı ({len(answer.rows)}, beklenen {len(gold)})"
     return False, "değer farklı"
@@ -122,9 +131,12 @@ def main() -> int:
     parser.add_argument("--db", action="append", required=True)
     parser.add_argument("--gold", default=str(ROOT / "eval" / "gold.json"))
     parser.add_argument("--out", default="docs/eval_sonuclari.md")
+    parser.add_argument("--ids", help="Yalnızca bu sorular (virgülle)")
     parser.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
     cases = json.loads(Path(args.gold).read_text(encoding="utf-8"))
+    if args.ids:
+        cases = [c for c in cases if c["id"] in args.ids.split(",")]
     try:
         llm = GeminiLLM()
         results = {Path(db).name: evaluate(db, cases, llm, args.workers) for db in args.db}

@@ -76,4 +76,5 @@ def test_customer_counts(data):
     assert data["gold"]("T14") == [(sum(n >= 5 for n in per_customer.values()),)]
     cities = Counter(fold(c["city"]) for c in data["customers"] if c["city"] and not c["is_deleted"])
     assert data["gold"]("T3") == [(cities["istanbul"],)]
-    assert [n for _, n in data["gold"]("T4")] == [n for _, n in cities.most_common(3)]
+    third = cities.most_common(3)[-1][1]  # üçüncülükte eşitlik varsa hepsi beklenir
+    assert [n for _, n in data["gold"]("T4")] == sorted((n for n in cities.values() if n >= third), reverse=True)

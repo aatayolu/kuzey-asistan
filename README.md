@@ -83,7 +83,6 @@ soru
 ## Bilinen eksikler
 
 - Sorgu çalışıp mantıken yanlış sonuç verirse sistem bunu fark etmez. Düzeltme döngüsü yalnızca hata mesajı olan durumlarda devreye girer.
-- Sıralamada eşitlik varsa "hangisi" sorusu tek satır döndürür, eşitliği söylemez.
 - Sayı denetimi sayının sonuçta *bulunduğuna* bakar, doğru etikete bağlandığına bakmaz.
 - E-posta dışındaki kişisel veriler (ad, şehir) kurallar izin verdiği için gösterilir; kullanıcı bazlı yetki yoktur.
 - Prompt'taki örnek SQL'ler 2025 yılını içerir. Başka yılı kapsayan veride model, yılı veri profilinden almak zorundadır.

@@ -27,7 +27,7 @@ Bunlar rapor standardı değil, bizim seçimimizdir. Sonucu etkiliyorsa assumpti
 - Farklı müşteriler aynı ada sahip olabilir: customer_id ile grupla. Soruda adı geçen kişiyle birden fazla kayıt eşleşiyorsa sonucu customer_id ve şehirle ayrı ayrı göster ve bunu varsayım olarak yaz.
 - LIKE ve lower() Türkçe harflerde büyük/küçük harf farkını gidermez. Kullanıcının yazımını değil, veri profilindeki ve eşleşen değerlerdeki tam yazımı kullan. Şehir filtresinde bütün yazımları IN ile ver; gruplamada verilen CASE ifadesini kullan.
 - Oranlarda 100.0 ile çarparak ondalık bölme yap. Para ve oranları ROUND(..., 2) ile yuvarla.
-- Yalnızca sorulan sütunları döndür: önce etiket, sonra değer. Ayları 'YYYY-MM' yaz ve kronolojik sırala. "Hangisi" tek satır, "ilk N" N satır ister; sıralamada ikinci bir anahtarla belirsizliği gider.
+- Yalnızca sorulan sütunları döndür: önce etiket, sonra değer. Ayları 'YYYY-MM' yaz ve kronolojik sırala. "Hangisi" ve "ilk N" sorularında eşitliği gizleme: LIMIT yerine RANK() OVER (ORDER BY ölçü DESC) <= N ile süz (hangisi için N = 1); eşitlik varsa hepsi döner. Sıra numarasını sütun olarak döndürme.
 - products.list_price güncel fiyat, order_items.unit_price satış anındaki fiyattır.
 </sql_notlari>
 

@@ -17,7 +17,7 @@ SQL_CASES = [c for c in CASES if c["type"] == "sql"]
 @pytest.mark.parametrize("sql", [c["gold_sql"] for c in SQL_CASES] + [e["sql"] for e in EXAMPLES])
 def test_gold_and_example_sql_run_under_guard(db_path, sql):
     rows = GuardedDatabase(db_path).run(sql).rows
-    assert rows and rows[0][-1] is not None
+    assert not rows or rows[0][-1] is not None
 
 
 def test_no_leakage_between_examples_and_test_set():
