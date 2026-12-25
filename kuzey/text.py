@@ -4,6 +4,7 @@ import unicodedata
 
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)*")
+DATE_RE = re.compile(r"\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b")
 
 
 def fold(text: str) -> str:
@@ -45,6 +46,7 @@ def unsupported_numbers(answer: str, rows, *contexts: str) -> list[str]:
     Yuvarlama (0-2 hane) ve oran -> yüzde (x100) dönüşümü kabul edilir. Liste sırası ve
     satır adedi için satır sayısına kadar olan tam sayılar da serbesttir.
     """
+    answer = DATE_RE.sub(r"\1 \2 \3", answer)  # 01.01.2025 tek bir sayı değil, üç parçadır
     allowed = {float(i) for i in range(len(rows) + 1)}
     texts = list(contexts)
     for row in rows:

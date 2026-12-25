@@ -10,6 +10,9 @@ from .llm import LLMError, Usage
 from .text import format_number, redact_emails, unsupported_numbers
 
 
+NO_RESULT = "Bu soruya uyan kayıt bulunamadı."
+
+
 @dataclass
 class Answer:
     question: str
@@ -117,6 +120,8 @@ class Assistant:
             text = ""
         if not text:
             result.answer_fallback, text = True, plain_answer(data)
+            if text == NO_RESULT:
+                text += " " + coverage
         if data.truncated:
             text += f"\nNot: Sonuç çok uzun olduğu için ilk {len(data.rows)} satırla sınırlandı."
         if plan["assumptions"]:
@@ -127,7 +132,7 @@ class Assistant:
 def plain_answer(data: QueryResult, limit: int = 12) -> str:
     """Modelsiz yedek cevap: sonuç tablosunu olduğu gibi, Türkçe sayı biçimiyle yazar."""
     if not data.rows or all(cell is None for row in data.rows for cell in row):
-        return "Bu soruya uyan kayıt bulunamadı."
+        return NO_RESULT
     show = lambda cell: "boş" if cell is None else format_number(cell)
     if len(data.rows) == 1 and len(data.rows[0]) == 1:
         return f"Sonuç: {show(data.rows[0][0])}"

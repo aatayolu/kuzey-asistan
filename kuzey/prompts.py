@@ -6,8 +6,8 @@ SQL_SYSTEM = """Kuzey Market'in veri asistanısın. SQL bilmeyen satış, operas
 Kullanıcı aksini belirtmedikçe geçerlidir.
 - Ciro: status <> 'cancelled' olan siparişlerde SUM(quantity * unit_price - discount_amount). Kargo dahil değildir, iadeler düşülmez. pending ve shipped siparişler dahildir.
 - Net ciro: ciro - refund_amount. Dönem sorulursa iadeyi ait olduğu siparişin dönemine yaz ve bunu varsayım olarak belirt.
-- Tarih: order_ts UTC'dir. Her filtre ve gruplamada Türkiye saatine çevir: date(order_ts, '+3 hours'), strftime('%Y-%m', order_ts, '+3 hours'). signup_date ve return_date yalnızca gündür; çevirme.
-- Müşteri sayımı: is_deleted = 0 (belli bir koşulu sağlayan müşterileri sayarken de). Ciro ve sipariş hesaplarında silinmiş müşterilerin siparişleri kalır.
+- Tarih: order_ts UTC'dir. Her filtre ve gruplamada Türkiye saatine çevir: date(order_ts, '+3 hours'), strftime('%Y-%m', order_ts, '+3 hours'). signup_date ve return_date yalnızca gündür; çevirme. Gün farkı alırken order_ts'yi de önce date(order_ts, '+3 hours') ile güne indir.
+- Müşteri sayımı: her zaman is_deleted = 0. "Sipariş veren kaç müşteri" gibi sorularda da orders tek başına yetmez; customers ile birleştirip silinmişleri çıkar. Ciro ve sipariş hesaplarında silinmiş müşterilerin siparişleri kalır.
 - "Satıştaki ürünler": is_active = 1. Satış geçmişi ve ciroda pasif ürünler kalır.
 - customers.email okunamaz: seçme, filtreleme, SELECT * hepsi teknik olarak engellidir. Müşteri adı gösterilebilir.
 </sirket_kurallari>

@@ -2,11 +2,11 @@
 
 ## Nasıl ölçtüm
 
-Test seti 36 sorudur: verilen 7 soru ve benim eklediğim 29 soru (18 SQL, 11 davranış). `eval/build_gold.py` içinde tanımlıdır.
+Test seti 51 sorudur: verilen 7 soru ve eklediğim 44 soru (30 SQL, 14 davranış). Bunların 15'i (H ile başlayanlar) sonradan yazılan ayrık settir. Hepsi `eval/build_gold.py` içinde tanımlıdır.
 
 - **Beklenen cevap sayı değil, SQL'dir.** Aynı set, başka bir veritabanında da çalışır.
 - **İki veritabanı kullanılır.** İkincisi (`eval/make_variant_db.py`) aynı şemada sentetiktir ve geliştirme verisinde olmayan durumlar içerir: bir satıra birden çok iade, üç seviyeli kategori, Türkiye saatiyle 2026'ya düşen siparişler, başka şehir yazımları, açıklamada e-posta. Amaç gizli test koşulunu taklit etmek.
-- **Karşılaştırma sonuç satırları üzerindendir**, SQL metni üzerinden değil. Fazladan sütun kabul edilir ve raporda not düşülür.
+- **Karşılaştırma sonuç satırları üzerindendir**, SQL metni üzerinden değil. Satır sırası farkı ve fazladan sütun kabul edilir, raporda not düşülür.
 - **Gold'un kendisi de test edilir.** V1–V6, verilen cevaplarla birebir tutuyor. Riskli olanları (net ciro, aylık ciro, iade oranı, müşteri ve şehir sayıları) `tests/test_gold_independent.py` SQL kullanmadan yeniden hesaplıyor.
 - **Sızıntı kontrolü vardır.** Prompt'taki örnek sorular test setinde bulunmaz.
 
@@ -37,27 +37,54 @@ Bu testler geliştirme sırasında gerçek bir hata yakaladı. İlk sürümdeki 
 
 ## Model doğruluğu
 
-> **HENÜZ ÖLÇÜLMEDİ.** Aşağıdaki komut çalıştırılınca sonuçlar `docs/eval_sonuclari.md` dosyasına yazılır; bu bölüm o sonuçlara göre doldurulmalıdır.
+Model: `gemini-3.5-flash-lite` (ücretsiz katman). Ayrıntılı çıktılar: [tur 1](olcum/tur1.md), [tur 2](olcum/tur2.md), [tur 3](olcum/tur3.md).
+
+| Tur | Ne değişti | Geliştirme verisi | İkinci veritabanı |
+|---|---|---|---|
+| 1 | İlk sürüm, 36 soru | 36/36 | 34/36 |
+| 2 | Eşitlik düzeltmesi + 15 yeni ayrık soru | 50/51 | 48/51 |
+| 3 | Aşağıdaki 2–4 numaralı düzeltmeler | sürüyor | sürüyor |
+
+**En dürüst tahmin tur 2'deki ayrık sorulardır: 27/30 (%90).** Bu 15 soru, prompt o halini aldıktan sonra yazıldı ve ilk kez çalıştırıldı. Tur 3 daha yüksek çıksa da bu sorulara bakılarak düzeltme yapıldığı için artık bağımsız bir ölçüm değildir; yalnızca "düzeltmeler başka bir şeyi bozdu mu" sorusuna cevap verir.
+
+<!-- GECIKME -->
+
+## Başarısız örneklerin analizi
+
+Tur 1 ve 2'deki 6 başarısızlık dört ayrı nedene iniyor. Dördü de SQL hatası vermedi; hepsi çalışan ama yanlış ya da eksik cevaplardı.
+
+| # | Sınıf | Soru | Ne oldu | Düzeltme |
+|---|---|---|---|---|
+| 1 | Sessiz tahmin | T4, T10 (tur 1) | Üçüncülükte İzmir ve Ankara 24'er müşteriyle eşitti; `LIMIT 3` yalnızca Ankara'yı gösterdi. İade nedenlerinde de aynısı oldu. | `LIMIT` yerine `RANK()`; eşit olanların hepsi döner. Gold SQL'ler de böyle değiştirildi. |
+| 2 | İş kuralı atlandı | H1 (tur 2) | "Sipariş veren kaç müşteri" sorusu yalnızca `orders` tablosundan sayıldı, silinmiş hesaplar dahil oldu (134, doğrusu 118). Aynı soru geliştirme verisinde doğru cevaplandı. | Kural, bu durumu açıkça söyleyecek şekilde yazıldı. |
+| 3 | Tarih inceliği | H12 (tur 2, iki veride) | İade tarihi gün, sipariş zamanı saat içeriyor; farkı doğrudan alınca ortalama yaklaşık yarım gün kısa çıktı (12,84, doğrusu 13,47). | Prompt'a "önce güne indir" notu eklendi. |
+| 4 | Sayı denetiminde yanlış alarm | B11 (tur 2) | Özet "01.01.2025" yazınca denetim bunu uydurma sayı sandı ve cevabı atıp kapsam bilgisi olmayan yedek metni kullandı. | Tarihler parçalanarak denetleniyor; yedek metin de veri kapsamını söylüyor. |
+
+**Çıkardığım sonuçlar**
+
+- Hata düzeltme döngüsü ölçümde hiç gerekmedi (testlerle doğrulandı). Asıl risk çalışmayan sorgu değil, çalışan yanlış sorgudur.
+- 2 numaralı hata, aynı sorunun bir veride doğru, diğerinde yanlış cevaplanabildiğini gösteriyor. Modelin davranışı çalıştırmalar arasında değişiyor; tek turluk sonuç kesin sayılmamalı.
+- Altı hatanın beşi ikinci veritabanında çıktı. Yalnızca verilen veritabanıyla ölçseydim eşitlik ve silinmiş müşteri sorunlarını görmezdim.
+- Prompt'a kural eklemek kırılgandır. Silinmiş müşteri kuralı baştan beri yazılıydı ve yine de atlandı. Kalıcı çözüm, aşağıdaki 3. adımdır.
+
+## Ölçümün sınırları
+
+- 51 soru küçük bir settir; tek bir soru yaklaşık 2 puan eder.
+- Test setini ve prompt'u aynı kişi yazdı. Varsayılan yorumlarım (ör. "en çok satan" = adet) testte de doğru sayılıyor.
+- Satır sırası denetlenmez; yanlış sıralanmış bir liste geçebilir.
+- Belirsizlik testleri varsayımın yazıldığını denetler, varsayımın iyi olduğunu denetlemez.
+- Özet cümlesinin kalitesi otomatik ölçülmüyor; yalnızca sayıları denetleniyor.
+
+Sonuçları yeniden üretmek için:
 
 ```bash
 python eval/make_variant_db.py variant.db
 python eval/run_eval.py --db ecommerce_dev.db --db variant.db
 ```
 
-## Başarısız örneklerin analizi
-
-> Ölçümden sonra doldurulacak.
-
-## Ölçümün sınırları
-
-- 36 soru küçük bir settir; tek bir soru yaklaşık 3 puan eder.
-- Test setini ve prompt'u aynı kişi yazdı. Varsayılan yorumlarım (ör. "en çok satan" = adet) testte de doğru sayılıyor.
-- Belirsizlik testleri varsayımın yazıldığını denetler, varsayımın iyi olduğunu denetlemez.
-- Özet cümlesinin kalitesi otomatik ölçülmüyor; yalnızca sayıları denetleniyor.
-
 ## Sonraki adımlar
 
 1. Gerçek kullanıcı sorularından, başka birinin etiketlediği bir test seti oluşturmak.
 2. Mantık hatalarını yakalamak için zor sorularda SQL'i iki kez bağımsız üretip sonuçları karşılaştırmak; uyuşmazsa kullanıcıyı uyarmak.
 3. Ciro ve net ciro gibi ölçüleri görünüm (view) olarak tanımlamak; kural, modelin hatırlamasına bağlı kalmasın.
-4. Aynı sette daha küçük bir modeli ölçüp doğruluk/maliyet dengesine bakmak.
+4. Aynı seti daha büyük bir modelle ve her soruyu birkaç kez çalıştırarak ölçmek; tutarlılığı ve doğruluk/maliyet dengesini görmek.

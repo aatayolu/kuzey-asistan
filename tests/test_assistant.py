@@ -73,7 +73,7 @@ def test_summary_failure_still_answers(db_path):
 
 def test_null_result_is_not_reported_as_number(db_path):
     a, _ = ask(db_path, plan(sql="SELECT SUM(order_id) FROM orders WHERE 1=0"), LLMError("x"))
-    assert a.answer == "Bu soruya uyan kayıt bulunamadı."
+    assert a.answer.startswith("Bu soruya uyan kayıt bulunamadı. Veri kapsamı: 2025-01-01")
 
 
 def test_llm_failure_and_empty_question_do_not_crash(db_path):
@@ -88,7 +88,8 @@ def test_email_in_answer_is_redacted(db_path):
 
 @pytest.mark.parametrize("answer,bad", [
     ("Ciro 1.234.567,89 TL.", []), ("Ciro 1.234.568 TL.", []), ("Oran %4,5.", []),
-    ("Mart 2025'te 1234567.89 TL", []), ("Ciro 9.999 TL.", ["9.999"]), ("%46 arttı", ["46"])])
+    ("Mart 2025'te 1234567.89 TL", []), ("Ciro 9.999 TL.", ["9.999"]), ("%46 arttı", ["46"]),
+    ("Veri 01.03.2025 ile başlıyor.", []), ("Tarih 17.08.2019.", ["17", "08", "2019"])])
 def test_number_check(answer, bad):
     assert unsupported_numbers(answer, [["2025-03", 1234567.89, 0.045]]) == bad
 
